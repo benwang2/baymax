@@ -6,18 +6,23 @@ import "./commands";
 import { Client } from "discordx";
 import { getConfig, getTestGuilds, onConfigChange } from "./config";
 import { ensureRoleMessage, updateRoleMessage } from "./roleMessage";
-import { registerWakeRelay } from "./wakeRelay";
+import { registerWakeRelay, wakeRelayOptionsFromEnv } from "./wakeRelay";
 
 const logger = new Logger({ name: "bot" });
 
+const wakeOpts = wakeRelayOptionsFromEnv();
+
+const intents = [
+  IntentsBitField.Flags.Guilds,
+  IntentsBitField.Flags.GuildMessageReactions,
+  ...(wakeOpts.url
+    ? [IntentsBitField.Flags.GuildMessages, IntentsBitField.Flags.MessageContent]
+    : []),
+];
+
 /** The singleton Discord client instance (discordx extended client). */
 export const client = new Client({
-  intents: [
-    IntentsBitField.Flags.Guilds,
-    IntentsBitField.Flags.GuildMessages,
-    IntentsBitField.Flags.GuildMessageReactions,
-    IntentsBitField.Flags.MessageContent,
-  ],
+  intents,
   partials: [Partials.Message, Partials.Channel, Partials.Reaction],
   silent: false,
 });
@@ -79,7 +84,7 @@ client.on(Events.InteractionCreate, (interaction) => {
 
 // Optional: relay hayagrov mentions/replies to the Grok wake webhook.
 // No-op unless GROK_WAKE_WEBHOOK_URL is set (see README).
-registerWakeRelay(client);
+registerWakeRelay(client, wakeOpts);
 
 // ---------------------------------------------------------------------------
 // Lifecycle

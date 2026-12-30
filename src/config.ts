@@ -1,4 +1,4 @@
-import { readFileSync, watch } from "node:fs";
+import { type FSWatcher, readFileSync, watch } from "node:fs";
 import { resolve } from "node:path";
 import { load as parseYaml } from "js-yaml";
 import { Logger } from "tslog";
@@ -145,33 +145,48 @@ export function getGuildConfig(guildId: string): GuildConfig | undefined {
 /**
  * Start watching config.yaml for changes.
  * On every change the file is re-read, re-validated, and all registered
- * listeners are notified with the new config.
+ * listeners are notified with the new config. Returns the FSWatcher so the
+ * caller can close it during graceful shutdown.
  */
-export function watchConfig(): void {
-  let oldConfig = loadConfig();
+export function watchConfig(): FSWatcher {
+  let oldSerialized = JSON.stringify(loadConfig());
+  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
-  watch(CONFIG_PATH, (event) => {
+  const watcher = watch(CONFIG_PATH, (event) => {
     if (event !== "change") return;
 
-    try {
-      const newConfig = loadConfig();
-      for (const cb of _listeners) {
-        try {
-          cb(newConfig);
-        } catch (err) {
-          logger.error("Config change listener error:", err);
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      debounceTimer = null;
+      try {
+        const newConfig = loadConfig();
+        const newSerialized = JSON.stringify(newConfig);
+        if (newSerialized === oldSerialized) return;
+
+        oldSerialized = newSerialized;
+        for (const cb of _listeners) {
+          try {
+            cb(newConfig);
+          } catch (err) {
+            logger.error("Config change listener error:", err);
+          }
         }
+      } catch (err) {
+        logger.error("Failed to reload config.yaml:", err);
       }
-      oldConfig = newConfig;
-    } catch (err) {
-      for (const cb of _listeners) {
-        try {
-          cb(oldConfig);
-        } catch (err) {
-          logger.error("Config change listener error:", err);
-        }
-      }
-      logger.error("Failed to reload config.yaml:", err);
+    }, 200);
+  });
+
+  watcher.on("error", (err) => {
+    logger.error("Config watcher error:", err);
+  });
+
+  watcher.on("close", () => {
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
     }
   });
+
+  return watcher;
 }

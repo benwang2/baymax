@@ -164,12 +164,23 @@ export async function ensureRoleMessage(
   }
 
   // Persist the new message and channel IDs
-  const config = parseYaml(readFileSync(CONFIG_PATH, "utf-8")) as BotConfig;
-  const stored = config.bot.guilds.find((g) => g.guild_id === guildConfig.guild_id);
-  if (stored) {
-    stored.auto_role.channel_id = targetChannel.id;
-    stored.auto_role.message_id = message.id;
-    writeConfig(config);
+  try {
+    const config = parseYaml(readFileSync(CONFIG_PATH, "utf-8")) as BotConfig;
+    const stored = config.bot.guilds.find((g) => g.guild_id === guildConfig.guild_id);
+    if (stored) {
+      stored.auto_role.channel_id = targetChannel.id;
+      stored.auto_role.message_id = message.id;
+      writeConfig(config);
+    }
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "EROFS" || code === "EACCES") {
+      logger.warn(
+        `[ensureRoleMessage] Could not persist message_id ${message.id} to ${CONFIG_PATH} (${code}); update config.yaml manually.`,
+      );
+    } else {
+      logger.error(`[ensureRoleMessage] Failed to persist message_id ${message.id}:`, err);
+    }
   }
 }
 
@@ -250,20 +261,32 @@ export async function handleReactionAdd(
 ): Promise<void> {
   if (rawUser.bot) return;
 
-  const reaction = await resolveReaction(rawReaction);
-  const message = await resolveMessageFromReaction(reaction.message);
-  const user = rawUser.partial ? await rawUser.fetch() : rawUser;
+  const guildId = rawReaction.message.guildId;
+  if (!guildId) return;
 
-  const guildConfig = getGuildConfig(message.guildId);
-  if (!guildConfig) return;
+  const guildConfig = getGuildConfig(guildId);
+  if (!guildConfig || rawReaction.message.id !== guildConfig.auto_role.message_id) return;
 
-  // Check if this is our tracked message
-  if (message.id !== guildConfig.auto_role.message_id) return;
+  let reaction: MessageReaction;
+  let message: Message<true>;
+  let user: User;
+  try {
+    reaction = await resolveReaction(rawReaction);
+    message = await resolveMessageFromReaction(reaction.message);
+    user = rawUser.partial ? await rawUser.fetch() : rawUser;
+  } catch (err) {
+    logger.error("[handleReactionAdd] Failed to resolve reaction partials:", err);
+    return;
+  }
 
   const roleEntry = findRoleByEmoji(guildConfig.auto_role.roles, reaction.emoji);
   if (!roleEntry) {
     // Unconfigured emoji — remove the reaction
-    await reaction.remove();
+    try {
+      await reaction.remove();
+    } catch (err) {
+      logger.error(`[handleReactionAdd] Failed to remove unconfigured reaction:`, err);
+    }
     return;
   }
 
@@ -292,14 +315,23 @@ export async function handleReactionRemove(
 ): Promise<void> {
   if (rawUser.bot) return;
 
-  const reaction = await resolveReaction(rawReaction);
-  const message = await resolveMessageFromReaction(reaction.message);
-  const user = rawUser.partial ? await rawUser.fetch() : rawUser;
+  const guildId = rawReaction.message.guildId;
+  if (!guildId) return;
 
-  const guildConfig = getGuildConfig(message.guildId);
-  if (!guildConfig) return;
+  const guildConfig = getGuildConfig(guildId);
+  if (!guildConfig || rawReaction.message.id !== guildConfig.auto_role.message_id) return;
 
-  if (message.id !== guildConfig.auto_role.message_id) return;
+  let reaction: MessageReaction;
+  let message: Message<true>;
+  let user: User;
+  try {
+    reaction = await resolveReaction(rawReaction);
+    message = await resolveMessageFromReaction(reaction.message);
+    user = rawUser.partial ? await rawUser.fetch() : rawUser;
+  } catch (err) {
+    logger.error("[handleReactionRemove] Failed to resolve reaction partials:", err);
+    return;
+  }
 
   const roleEntry = findRoleByEmoji(guildConfig.auto_role.roles, reaction.emoji);
   if (!roleEntry) return;
