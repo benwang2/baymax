@@ -39,7 +39,9 @@ export function wakeRelayOptionsFromEnv(env: NodeJS.ProcessEnv = process.env): W
 export async function isAimedAt(message: Message, targetUserId: string): Promise<boolean> {
   if (message.author?.id === targetUserId) return false;
   if (message.mentions?.users?.has(targetUserId)) return true;
-  if (message.mentions?.repliedUser?.id === targetUserId) return true;
+  if (message.mentions?.repliedUser) {
+    return message.mentions.repliedUser.id === targetUserId;
+  }
   if (!message.reference?.messageId) return false;
   try {
     const parent = await message.fetchReference();

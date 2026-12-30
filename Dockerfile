@@ -24,14 +24,11 @@ WORKDIR /app
 # Only the bundle is required at runtime (deps are bundled by `bun run build`)
 COPY --from=build /app/dist ./dist
 
-# package.json is needed so `bun run start` can resolve the "start" script
-COPY --from=build /app/package.json ./package.json
-
 # Default config with placeholders. Mount your real config.yaml over this path:
 #   docker run -v $(pwd)/config.yaml:/app/config.yaml ...
 COPY config.example.yaml ./config.yaml
 
 ENV NODE_ENV=production
 
-# Runs the "start" script from package.json: bun ./dist/index.js
-CMD ["bun", "run", "start"]
+# Run the bundle directly so Bun doesn't spawn a wrapper process and SIGTERM reaches the bot
+CMD ["bun", "./dist/index.js"]

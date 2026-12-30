@@ -1,6 +1,11 @@
 import { describe, expect, it, mock } from "bun:test";
 import type { Message } from "discord.js";
-import { DEFAULT_TARGET_USER_ID, handleMessage, wakeRelayOptionsFromEnv } from "../wakeRelay";
+import {
+  DEFAULT_TARGET_USER_ID,
+  handleMessage,
+  isAimedAt,
+  wakeRelayOptionsFromEnv,
+} from "../wakeRelay";
 
 const TARGET = DEFAULT_TARGET_USER_ID;
 const CHANNEL = "1111111111111111111";
@@ -78,6 +83,17 @@ describe("wake relay", () => {
       await handleMessage(opts(), fakeMessage({ authorId: TARGET, mentions: [TARGET] }), f),
     ).toBe(false);
     expect(f.mock.calls.length).toBe(0);
+  });
+
+  it("does not call fetchReference when repliedUser is already populated with a non-target user", async () => {
+    const fetchReference = mock(async () => ({ author: { id: TARGET } }));
+    const message = {
+      ...fakeMessage({ repliedUser: "555" }),
+      fetchReference,
+    } as unknown as Message;
+
+    expect(await isAimedAt(message, TARGET)).toBe(false);
+    expect(fetchReference.mock.calls.length).toBe(0);
   });
 
   it("relays from every channel when the allowlist is empty", async () => {

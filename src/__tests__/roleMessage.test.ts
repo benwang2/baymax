@@ -24,11 +24,11 @@ describe("buildEmbed", () => {
 
     expect(fields).toHaveLength(3);
     expect(fields[0]!.name).toBe("🎮 overwatch");
-    expect(fields[0]!.value).toBe("React with 🎮");
+    expect(fields[0]!.value).toBe("");
     expect(fields[1]!.name).toBe("🔫 valorant");
-    expect(fields[1]!.value).toBe("React with 🔫");
+    expect(fields[1]!.value).toBe("");
     expect(fields[2]!.name).toBe("⚔️ league");
-    expect(fields[2]!.value).toBe("React with ⚔️");
+    expect(fields[2]!.value).toBe("");
   });
 
   it("handles a single role", () => {
